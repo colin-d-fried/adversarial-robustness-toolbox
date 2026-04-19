@@ -42,10 +42,14 @@
 """
 This module implements Brendel and Bethge attack.
 """
+
 from __future__ import annotations
 
-# pylint: disable=invalid-name,missing-class-docstring,missing-function-docstring,old-non-ascii-name,unused-variable
-# pylint: disable=unused-argument,chained-comparison,no-else-return,no-else-break,no-else-raise
+# The numba jitclass-based optimizers below use short mathematical names (e.g. x, b, c, N, Hk)
+# that mirror the math in the paper and the reference implementation, and rely on helper
+# functions with informal signatures. The file-level disables here cover those cases; public
+# API elements (e.g. BrendelBethgeAttack) keep full docstrings and conventional names.
+# pylint: disable=invalid-name,missing-class-docstring,missing-function-docstring,old-non-ascii-name,unused-variable,unused-argument
 from typing import TYPE_CHECKING
 import logging
 
@@ -310,8 +314,7 @@ class BFGSB:  # pragma: no cover
 
             if gk - gkp1 >= ls_alpha * t:
                 break
-            else:
-                ls_alpha *= ls_rho
+            ls_alpha *= ls_rho
 
         return ls_alpha, ls_pt, gkp1, dgkp1, func_calls
 
@@ -843,10 +846,9 @@ class Optimizer:  # pragma: no cover
     def safe_div(self, nominator, denominator):
         if np.abs(denominator) > EPS:
             return nominator / denominator
-        elif denominator >= 0:
+        if denominator >= 0:
             return nominator / EPS
-        else:
-            return -nominator / EPS
+        return -nominator / EPS
 
     def optimize_boundary_s_t_trustregion(self, x0, x, b, min_, max_, c, r):
         """
@@ -1357,25 +1359,23 @@ class LinfOptimizer(Optimizer):  # pragma: no cover
             if 0.9999 * np.abs(c) - EPS < np.abs(_c) < 1.0001 * np.abs(c) + EPS:
                 if norm > r**2:
                     return -np.inf, k, _lambda
-                else:
-                    return -epsilon, k, _lambda
+                return -epsilon, k, _lambda
+            # update lambda according to active variables
+            if _c > c:
+                lambda_max = _lambda
             else:
-                # update lambda according to active variables
-                if _c > c:
-                    lambda_max = _lambda
-                else:
-                    lambda_min = _lambda
-                #
-                if _active_bnorm == 0:
-                    # update is stepping out of feasible region, fallback to binary search
-                    _lambda = (lambda_max - lambda_min) / 2 + lambda_min
-                else:
-                    _lambda += 2 * (c - _c) / _active_bnorm
+                lambda_min = _lambda
 
-                dlambda = lambda_max - lambda_min
-                if _lambda > lambda_max - 0.1 * dlambda or _lambda < lambda_min + 0.1 * dlambda:
-                    # update is stepping out of feasible region, fallback to binary search
-                    _lambda = (lambda_max - lambda_min) / 2 + lambda_min
+            if _active_bnorm == 0:
+                # update is stepping out of feasible region, fallback to binary search
+                _lambda = (lambda_max - lambda_min) / 2 + lambda_min
+            else:
+                _lambda += 2 * (c - _c) / _active_bnorm
+
+            dlambda = lambda_max - lambda_min
+            if _lambda > lambda_max - 0.1 * dlambda or _lambda < lambda_min + 0.1 * dlambda:
+                # update is stepping out of feasible region, fallback to binary search
+                _lambda = (lambda_max - lambda_min) / 2 + lambda_min
 
     def _get_final_delta(self, lam, eps, x0, x, b, min_, max_, c, r, touchup=True):
         N = x.shape[0]
@@ -1432,13 +1432,13 @@ class L0Optimizer(Optimizer):  # pragma: no cover
 
         if delta_norm <= r:
             return delta
-        else:
-            # perform Nelder-Mead optimization
-            args = (x0, x, b, min_, max_, c, r)
 
-            results = self._nelder_mead_algorithm(q0, bounds, args=args, tol_f=ftol, tol_x=xtol, max_iter=maxiter)
+        # perform Nelder-Mead optimization
+        args = (x0, x, b, min_, max_, c, r)
 
-            delta = self._get_final_delta(results[0], results[1], x0, x, b, min_, max_, c, r, touchup=True)
+        results = self._nelder_mead_algorithm(q0, bounds, args=args, tol_f=ftol, tol_x=xtol, max_iter=maxiter)
+
+        delta = self._get_final_delta(results[0], results[1], x0, x, b, min_, max_, c, r, touchup=True)
 
         return delta
 
@@ -1451,13 +1451,20 @@ class L0Optimizer(Optimizer):  # pragma: no cover
         delta_bdotdelta = c - bdotdelta
 
         for k in range(x0.shape[0]):
-            if b[k] > 0 and delta_bdotdelta > 0:
+            # Keep separate strict-positive and strict-negative flags so the
+            # b[k] == 0 and delta_bdotdelta == 0 edge cases fall into the final
+            # branch, matching the original strict-inequality behaviour.
+            b_pos = b[k] > 0
+            b_neg = b[k] < 0
+            delta_pos = delta_bdotdelta > 0
+            delta_neg = delta_bdotdelta < 0
+            if b_pos and delta_pos:
                 total_b[k] = (u - x0[k]) * b[k]  # pos
                 total[k] = u - x0[k]
-            elif b[k] > 0 and delta_bdotdelta < 0:
+            elif b_pos and delta_neg:
                 total_b[k] = (ell - x0[k]) * b[k]  # neg
                 total[k] = ell - x0[k]
-            elif b[k] < 0 and delta_bdotdelta > 0:
+            elif b_neg and delta_pos:
                 total_b[k] = (ell - x0[k]) * b[k]  # pos
                 total[k] = ell - x0[k]
             else:
@@ -1571,7 +1578,7 @@ class L0Optimizer(Optimizer):  # pragma: no cover
             x_r = x_bar + ρ * (x_bar - vertices[worst_val_idx])
             f_r = self._neg_bounded_fun(bounds, x_r, args=args)
 
-            if f_r >= f_val[best_val_idx] and f_r < f_val[sort_ind[n - 1]]:
+            if f_val[best_val_idx] <= f_r < f_val[sort_ind[n - 1]]:
                 # Accept reflection
                 vertices[worst_val_idx] = x_r
                 LV_ratio *= ρ
@@ -1733,8 +1740,7 @@ class L0Optimizer(Optimizer):  # pragma: no cover
         """
         if bounds.shape == (0, 2):
             return True
-        else:
-            return (np.atleast_2d(bounds)[:, 0] <= x).all() and (x <= np.atleast_2d(bounds)[:, 1]).all()
+        return (np.atleast_2d(bounds)[:, 0] <= x).all() and (x <= np.atleast_2d(bounds)[:, 1]).all()
 
     def _neg_bounded_fun(self, bounds, x, args=()):
         """
@@ -1761,8 +1767,7 @@ class L0Optimizer(Optimizer):  # pragma: no cover
         """
         if self._check_bounds(x, bounds):
             return -self.fun(x, *args)
-        else:
-            return np.inf
+        return np.inf
 
     def fun(self, params, x0, x, b, min_, max_, c, r):
         # arg min_delta ||delta - dx||_0 + lam * b^T delta + mu * ||delta||_2^2  s.t.  min <= delta + x <= max
@@ -1812,31 +1817,31 @@ class L0Optimizer(Optimizer):  # pragma: no cover
         return g
 
     def _get_final_delta(self, lam, mu, x0, x, b, min_, max_, c, r, touchup=True):
-        if touchup:
-            delta = self.__get_final_delta(lam, mu, x0, x, b, min_, max_, c, r)
+        if not touchup:
+            return self.__get_final_delta(lam, mu, x0, x, b, min_, max_, c, r, False)
+
+        delta = self.__get_final_delta(lam, mu, x0, x, b, min_, max_, c, r)
+        if delta is not None:
+            return delta
+
+        # fallback
+        params = [
+            (lam + 1e-5, mu),
+            (lam, mu + 1e-5),
+            (lam - 1e-5, mu),
+            (lam, mu - 1e-5),
+            (lam + 1e-5, mu + 1e-5),
+            (lam - 1e-5, mu - 1e-5),
+            (lam + 1e-5, mu - 1e-5),
+            (lam - 1e-5, mu + 1e-5),
+        ]
+        for param in params:
+            delta = self.__get_final_delta(param[0], param[1], x0, x, b, min_, max_, c, r)
             if delta is not None:
                 return delta
-            else:
-                # fallback
-                params = [
-                    (lam + 1e-5, mu),
-                    (lam, mu + 1e-5),
-                    (lam - 1e-5, mu),
-                    (lam, mu - 1e-5),
-                    (lam + 1e-5, mu + 1e-5),
-                    (lam - 1e-5, mu - 1e-5),
-                    (lam + 1e-5, mu - 1e-5),
-                    (lam - 1e-5, mu + 1e-5),
-                ]
-                for param in params:
-                    delta = self.__get_final_delta(param[0], param[1], x0, x, b, min_, max_, c, r)
-                    if delta is not None:
-                        return delta
 
-                # 2nd fallback
-                return self.__get_final_delta(lam, mu, x0, x, b, min_, max_, c, r, False)
-        else:
-            return self.__get_final_delta(lam, mu, x0, x, b, min_, max_, c, r, False)
+        # 2nd fallback
+        return self.__get_final_delta(lam, mu, x0, x, b, min_, max_, c, r, False)
 
     def __get_final_delta(self, lam, mu, x0, x, b, min_, max_, c, r, touchup=True):
         delta = np.empty_like(x0)
@@ -1934,8 +1939,7 @@ class L0Optimizer(Optimizer):  # pragma: no cover
                 delta[idx] = new_d
 
                 return delta
-            else:
-                return None
+            return None
 
         return delta
 
@@ -2025,33 +2029,32 @@ class BrendelBethgeAttack(EvasionAttack):
                     "The provided estimator seems to predict probabilities. If loss_type='difference_logits_ratio' "
                     "the estimator has to to predict logits."
                 )
-            else:
 
-                def logits_difference(y_true, y_pred):
-                    i_y_true = tf.cast(tf.math.argmax(tf.cast(y_true, tf.int32), axis=1), tf.int32)
-                    i_y_pred_arg = tf.argsort(y_pred, axis=1)
-                    i_z_i_list = []
+            def logits_difference(y_true, y_pred):
+                i_y_true = tf.cast(tf.math.argmax(tf.cast(y_true, tf.int32), axis=1), tf.int32)
+                i_y_pred_arg = tf.argsort(y_pred, axis=1)
+                i_z_i_list = []
 
-                    for i in range(y_true.shape[0]):
-                        if i_y_pred_arg[i, -1] != i_y_true[i]:
-                            i_z_i_list.append(i_y_pred_arg[i, -1])
-                        else:
-                            i_z_i_list.append(i_y_pred_arg[i, -2])
+                for i in range(y_true.shape[0]):
+                    if i_y_pred_arg[i, -1] != i_y_true[i]:
+                        i_z_i_list.append(i_y_pred_arg[i, -1])
+                    else:
+                        i_z_i_list.append(i_y_pred_arg[i, -2])
 
-                    i_z_i = tf.stack(i_z_i_list)
+                i_z_i = tf.stack(i_z_i_list)
 
-                    z_i = tf.gather(y_pred, i_z_i, axis=1, batch_dims=0)
-                    z_y = tf.gather(y_pred, i_y_true, axis=1, batch_dims=0)
+                z_i = tf.gather(y_pred, i_z_i, axis=1, batch_dims=0)
+                z_y = tf.gather(y_pred, i_y_true, axis=1, batch_dims=0)
 
-                    z_i = tf.linalg.diag_part(z_i)
-                    z_y = tf.linalg.diag_part(z_y)
+                z_i = tf.linalg.diag_part(z_i)
+                z_y = tf.linalg.diag_part(z_y)
 
-                    logits_diff = z_y - z_i
+                logits_diff = z_y - z_i
 
-                    return tf.reduce_mean(logits_diff)
+                return tf.reduce_mean(logits_diff)
 
-                self._loss_fn = logits_difference
-                self._loss_object = logits_difference
+            self._loss_fn = logits_difference
+            self._loss_object = logits_difference
 
             estimator_bb: "CLASSIFIER_LOSS_GRADIENTS_TYPE" = TensorFlowV2Classifier(
                 model=estimator.model,
@@ -2077,41 +2080,40 @@ class BrendelBethgeAttack(EvasionAttack):
                     "The provided estimator seems to predict probabilities. If loss_type='difference_logits_ratio' "
                     "the estimator has to to predict logits."
                 )
-            else:
 
-                # def difference_logits_ratio(y_true, y_pred):
-                def logits_difference(y_pred, y_true):  # type: ignore
-                    if isinstance(y_true, np.ndarray):  # pragma: no cover
-                        y_true = torch.from_numpy(y_true)
-                    if isinstance(y_pred, np.ndarray):  # pragma: no cover
-                        y_pred = torch.from_numpy(y_pred)
+            # def difference_logits_ratio(y_true, y_pred):
+            def logits_difference(y_pred, y_true):  # type: ignore
+                if isinstance(y_true, np.ndarray):  # pragma: no cover
+                    y_true = torch.from_numpy(y_true)
+                if isinstance(y_pred, np.ndarray):  # pragma: no cover
+                    y_pred = torch.from_numpy(y_pred)
 
-                    y_true = y_true.float()
+                y_true = y_true.float()
 
-                    i_y_true = torch.argmax(y_true, axis=1)
-                    i_y_pred_arg = torch.argsort(y_pred, axis=1)
-                    i_z_i_list = []
+                i_y_true = torch.argmax(y_true, axis=1)
+                i_y_pred_arg = torch.argsort(y_pred, axis=1)
+                i_z_i_list = []
 
-                    for i in range(y_true.shape[0]):
-                        if i_y_pred_arg[i, -1] != i_y_true[i]:
-                            i_z_i_list.append(i_y_pred_arg[i, -1])
-                        else:
-                            i_z_i_list.append(i_y_pred_arg[i, -2])
+                for i in range(y_true.shape[0]):
+                    if i_y_pred_arg[i, -1] != i_y_true[i]:
+                        i_z_i_list.append(i_y_pred_arg[i, -1])
+                    else:
+                        i_z_i_list.append(i_y_pred_arg[i, -2])
 
-                    i_z_i = torch.stack(i_z_i_list)
+                i_z_i = torch.stack(i_z_i_list)
 
-                    z_i = y_pred[:, i_z_i]
-                    z_y = y_pred[:, i_y_true]
+                z_i = y_pred[:, i_z_i]
+                z_y = y_pred[:, i_y_true]
 
-                    z_i = torch.diagonal(z_i)
-                    z_y = torch.diagonal(z_y)
+                z_i = torch.diagonal(z_i)
+                z_y = torch.diagonal(z_y)
 
-                    logits_diff = z_y - z_i
+                logits_diff = z_y - z_i
 
-                    return torch.mean(logits_diff.float())
+                return torch.mean(logits_diff.float())
 
-                self._loss_fn = logits_difference
-                self._loss_object = logits_difference
+            self._loss_fn = logits_difference
+            self._loss_object = logits_difference
 
             estimator_bb = PyTorchClassifier(
                 model=estimator.model,
@@ -2545,13 +2547,13 @@ class BrendelBethgeAttack(EvasionAttack):
         """
         # First set upper and lower bounds as well as the threshold for the binary search
         if norm == 2:
-            (upper_bound, lower_bound) = (np.array(1.0), np.array(0.0))
+            upper_bound, lower_bound = (np.array(1.0), np.array(0.0))
 
             if threshold is None:
                 threshold = self.theta
 
         else:
-            (upper_bound, lower_bound) = (
+            upper_bound, lower_bound = (
                 np.max(abs(original_sample - current_sample)),
                 np.array(0.0),
             )

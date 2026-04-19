@@ -1,12 +1,132 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "adversarial-robustness-toolbox"
+dynamic = ["version"]
+description = "Toolbox for adversarial machine learning."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [
+    { name = "Irina Nicolae", email = "irinutza.n@gmail.com" },
+]
+maintainers = [
+    { name = "Beat Buesser", email = "beat.buesser@ie.ibm.com" },
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Education",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Libraries",
+    "Topic :: Software Development :: Libraries :: Python Modules",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Topic :: Security",
+]
+dependencies = [
+    "numpy>=1.18.0",
+    "scipy>=1.4.1",
+    "scikit-learn>=0.22.2",
+    "six",
+    "setuptools",
+    "tqdm",
+]
+
+[project.urls]
+Homepage = "https://github.com/Trusted-AI/adversarial-robustness-toolbox"
+
+[project.optional-dependencies]
+docs = [
+    "sphinx >= 1.4",
+    "sphinx_rtd_theme",
+    "sphinx-autodoc-annotation",
+    "sphinx-autodoc-typehints",
+    "matplotlib",
+    "numpy>=1.18.0",
+    "scipy>=1.4.1",
+    "six>=1.13.0",
+    "scikit-learn>=0.22.2",
+    "Pillow>=6.0.0",
+]
+catboost = ["catboost"]
+gpy = ["GPy"]
+keras = ["keras", "h5py"]
+lightgbm = ["lightgbm"]
+tensorflow = ["tensorflow", "h5py"]
+tensorflow_image = ["tensorflow", "h5py", "Pillow", "ffmpeg-python", "opencv-python"]
+tensorflow_audio = ["tensorflow", "h5py", "pydub", "resampy", "librosa"]
+pytorch = ["torch", "torchvision"]
+pytorch_image = ["torch", "torchvision", "kornia", "Pillow", "ffmpeg-python", "opencv-python"]
+pytorch_audio = ["torch", "torchvision", "torchaudio", "pydub", "resampy", "librosa"]
+xgboost = ["xgboost"]
+all = [
+    "catboost",
+    "lightgbm",
+    "tensorflow",
+    "tensorflow-addons",
+    "h5py",
+    "torch",
+    "torchvision",
+    "xgboost",
+    "pandas",
+    "kornia",
+    "matplotlib",
+    "Pillow",
+    "statsmodels",
+    "pydub",
+    "resampy",
+    "ffmpeg-python",
+    "cma",
+    "librosa",
+    "opencv-python",
+    "numba",
+]
+non_framework = [
+    "matplotlib",
+    "Pillow",
+    "statsmodels",
+    "pydub",
+    "resampy",
+    "ffmpeg-python",
+    "cma",
+    "pandas",
+    "librosa",
+    "opencv-python",
+    "pytest",
+    "pytest-flake8",
+    "pytest-mock",
+    "pytest-cov",
+    "requests",
+    "sortedcontainers",
+    "numba",
+    "timm",
+    "multiprocess",
+]
+
+[tool.setuptools]
+include-package-data = true
+
+[tool.setuptools.dynamic]
+version = { attr = "art.__version__" }
+
+[tool.setuptools.packages.find]
+exclude = ["tests", "tests.*"]
+
 [tool.black]
-line-length=120
+line-length = 120
 
 [tool.ruff]
 exclude = [".venv", "contrib"]
 lint.ignore = ["F401"]
 
 [tool.ruff.lint.per-file-ignores]
- "examples/*" = ["E402"]
+"examples/*" = ["E402"]
 
 [tool.pytest.ini_options]
 markers = [

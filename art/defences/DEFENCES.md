@@ -6,7 +6,7 @@ the referenced paper; this file focuses on **applicability**: which
 framework each defence supports, which data modalities it is designed
 for, and any known limitations.
 
-The five top-level defence families are:
+The six top-level defence families are:
 
 | Family | Intervention point | Targets |
 | --- | --- | --- |
@@ -82,7 +82,7 @@ non-4D feature layers will raise an `IndexError`.
 | --- | --- | --- | --- |
 | `BinaryInputDetector` | Any NN classifier | Any | Trains a second classifier on raw inputs |
 | `BinaryActivationDetector` | Any NN classifier | Any | Needs a `get_activations` layer; detector's `input_shape` must match that layer's output shape |
-| `BeyondDetector` | Any | Image | Statistical anomaly detection |
+| `BeyondDetectorPyTorch` | PyTorch | Image | Statistical anomaly detection |
 | `SubsetScanningDetector` | Any | Any | Anomalous-activation scanning |
 
 ## Poison detectors (`detector.poison`)

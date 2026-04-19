@@ -18,15 +18,19 @@
 """
 This module implements the classifier `JaxClassifier` for Jax models.
 """
+
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations
 
 from collections.abc import Callable
 import logging
+import os
+import pickle
 import random
 from typing import Any, TYPE_CHECKING
 
 import numpy as np
 
+from art import config
 from art.estimators.classification.classifier import (
     ClassGradientsMixin,
     ClassifierMixin,
@@ -232,9 +236,19 @@ class JaxClassifier(ClassGradientsMixin, ClassifierMixin, JaxEstimator):
 
         :param generator: Batch generator providing `(x, y)` for each epoch.
         :param nb_epochs: Number of epochs to use for training.
-        :param kwargs: Dictionary of framework-specific arguments.
+        :param kwargs: Dictionary of framework-specific arguments. This parameter is not currently supported for JAX
+                       and providing it takes no effect.
         """
-        raise NotImplementedError
+        if generator.size is None or generator.batch_size is None:  # pragma: no cover
+            raise ValueError("DataGenerator.size and DataGenerator.batch_size must be set for fit_generator.")
+        num_batch = int(np.ceil(generator.size / float(generator.batch_size)))
+
+        for _ in range(nb_epochs):
+            for _ in range(num_batch):
+                i_batch, o_batch = generator.get_batch()
+                # Apply preprocessing to match fit()
+                i_batch, o_batch = self._apply_preprocessing(i_batch, o_batch, fit=True)
+                self._model = self.update_func(self.model, i_batch, o_batch)
 
     def class_gradient(self, x: np.ndarray, label: int | list[int] | np.ndarray | None = None, **kwargs) -> np.ndarray:
         """
@@ -249,7 +263,33 @@ class JaxClassifier(ClassGradientsMixin, ClassifierMixin, JaxEstimator):
                  `(batch_size, nb_classes, input_shape)` when computing for all classes, otherwise shape becomes
                  `(batch_size, 1, input_shape)` when `label` parameter is specified.
         """
-        raise NotImplementedError
+        from jax import jacrev
+
+        # Apply preprocessing
+        x_preprocessed, _ = self._apply_preprocessing(x, y=None, fit=False)
+
+        # Jacobian of predict_func w.r.t. x: shape (batch, nb_classes, *input_shape)
+        jacobian_fn = jacrev(self.predict_func, argnums=1)
+        full_grads = np.asarray(jacobian_fn(self.model, x_preprocessed))
+
+        # full_grads shape: (batch, nb_classes, batch, *input_shape). We only want the diagonal
+        # over the batch axis, i.e. each sample's gradient w.r.t. itself.
+        batch_size = x_preprocessed.shape[0]
+        batch_idx = np.arange(batch_size)
+        per_sample = full_grads[batch_idx, :, batch_idx]  # (batch, nb_classes, *input_shape)
+
+        if label is None:
+            return per_sample.copy()
+
+        if isinstance(label, (int, np.integer)):
+            return per_sample[:, int(label) : int(label) + 1, ...].copy()
+
+        labels_arr = np.asarray(label)
+        if labels_arr.ndim == 1 and labels_arr.shape[0] == batch_size:
+            gathered = per_sample[batch_idx, labels_arr]  # (batch, *input_shape)
+            return gathered[:, np.newaxis, ...].copy()
+
+        raise ValueError("`label` must be None, an int, or a 1-D array-like with length equal to the batch size.")
 
     def get_activations(
         self,
@@ -269,7 +309,11 @@ class JaxClassifier(ClassGradientsMixin, ClassifierMixin, JaxEstimator):
         :param framework: If true, return the intermediate tensor representation of the activation.
         :return: The output of `layer`, where the first dimension is the batch size corresponding to `x`.
         """
-        raise NotImplementedError
+        raise NotImplementedError(
+            "JaxClassifier uses a functional `predict_func` with the model represented as a list of parameters, "
+            "so there is no generic way to extract intermediate activations by layer index or name. Define your "
+            "own partial forward function and call it directly on `self.model`."
+        )
 
     def save(self, filename: str, path: str | None = None) -> None:
         """
@@ -279,7 +323,16 @@ class JaxClassifier(ClassGradientsMixin, ClassifierMixin, JaxEstimator):
         :param path: Path of the folder where to store the model. If no path is specified, the model will be stored in
                      the default data location of the library `ART_DATA_PATH`.
         """
-        raise NotImplementedError
+        full_path = os.path.join(config.ART_DATA_PATH if path is None else path, filename)
+        folder = os.path.dirname(full_path)
+        if folder and not os.path.exists(folder):
+            os.makedirs(folder)
+
+        # JAX models are lists of (w, b) parameter tuples. Convert to numpy and pickle for portability.
+        numpy_model = [tuple(np.asarray(p) for p in layer) for layer in self.model]
+        with open(full_path + ".model", "wb") as handle:
+            pickle.dump(numpy_model, handle)
+        logger.info("Model parameters saved in path: %s.", full_path + ".model")
 
     def __getstate__(self) -> dict[str, Any]:
         """
@@ -287,7 +340,10 @@ class JaxClassifier(ClassGradientsMixin, ClassifierMixin, JaxEstimator):
 
         :return: State dictionary with instance parameters.
         """
-        raise NotImplementedError
+        state = self.__dict__.copy()
+        # Convert JAX arrays to numpy so the state is picklable across JAX versions.
+        state["_model"] = [tuple(np.asarray(p) for p in layer) for layer in self._model]
+        return state
 
     def __setstate__(self, state: dict[str, Any]) -> None:
         """
@@ -295,7 +351,22 @@ class JaxClassifier(ClassGradientsMixin, ClassifierMixin, JaxEstimator):
 
         :param state: State dictionary with instance parameters to restore.
         """
-        raise NotImplementedError
+        import jax.numpy as jnp
+
+        self.__dict__.update(state)
+        # Restore numpy arrays back to jax.numpy arrays.
+        self._model = [tuple(jnp.asarray(p) for p in layer) for layer in self._model]
 
     def compute_loss(self, x: np.ndarray, y: np.ndarray, **kwargs) -> np.ndarray:
-        raise NotImplementedError
+        """
+        Compute the loss of the classifier on `(x, y)` using `loss_func` without gradient computation.
+
+        :param x: Sample input with shape as expected by the model.
+        :param y: Target values.
+        :param kwargs: Dictionary of framework-specific arguments. This parameter is not currently supported for JAX
+                       and providing it takes no effect.
+        :return: Loss value as a numpy array.
+        """
+        x_preprocessed, y_preprocessed = self._apply_preprocessing(x, y, fit=False)
+        loss = self.loss_func(self.model, x_preprocessed, y_preprocessed)
+        return np.asarray(loss)

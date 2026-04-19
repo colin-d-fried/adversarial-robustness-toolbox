@@ -20,48 +20,54 @@ from jax.scipy.special import logsumexp  # noqa: E402
 
 from art.experimental.estimators.classification.jax import JaxClassifier  # noqa: E402
 
-
 INPUT_SHAPE = (4,)
 NB_CLASSES = 3
+LAYER_SIZES = [INPUT_SHAPE[0], 8, NB_CLASSES]
+
+
+# ---------------------------------------------------------------------------
+# Forward / loss / update defined at module scope so the resulting classifier
+# instance is picklable (local nested functions cannot be pickled by `pickle`).
+# ---------------------------------------------------------------------------
+def _forward(params, x):
+    activation = x
+    for w, b in params[:-1]:
+        activation = jnp.maximum(0, jnp.dot(w, activation) + b)
+    f_w, f_b = params[-1]
+    logits = jnp.dot(f_w, activation) + f_b
+    return logits - logsumexp(logits)
+
+
+_predict_func = vmap(_forward, in_axes=(None, 0))
+
+
+def _loss_func(params, x, y):
+    preds = _predict_func(params, x)
+    return -jnp.mean(preds * y)
+
+
+@jit
+def _update_func(params, x, y):
+    grads = grad(_loss_func)(params, x, y)
+    return [(w - 0.05 * dw, b - 0.05 * db) for (w, b), (dw, db) in zip(params, grads)]
+
+
+def _random_init(m_in: int, n_out: int, key):
+    w_key, b_key = random.split(key)
+    w = random.normal(w_key, (n_out, m_in)) * 0.1
+    b = random.normal(b_key, (n_out,)) * 0.1
+    return w, b
 
 
 def _build_classifier(seed: int = 0) -> JaxClassifier:
     """Return a tiny 2-layer MLP wrapped in ``JaxClassifier``."""
-    layer_sizes = [INPUT_SHAPE[0], 8, NB_CLASSES]
-
-    def random_init(m_in: int, n_out: int, key):
-        w_key, b_key = random.split(key)
-        w = random.normal(w_key, (n_out, m_in)) * 0.1
-        b = random.normal(b_key, (n_out,)) * 0.1
-        return w, b
-
-    keys = random.split(random.PRNGKey(seed), len(layer_sizes) - 1)
-    model = [random_init(m, n, k) for m, n, k in zip(layer_sizes[:-1], layer_sizes[1:], keys)]
-
-    def forward(params, x):
-        activation = x
-        for w, b in params[:-1]:
-            activation = jnp.maximum(0, jnp.dot(w, activation) + b)
-        f_w, f_b = params[-1]
-        logits = jnp.dot(f_w, activation) + f_b
-        return logits - logsumexp(logits)
-
-    predict_func = vmap(forward, in_axes=(None, 0))
-
-    def loss_func(params, x, y):
-        preds = predict_func(params, x)
-        return -jnp.mean(preds * y)
-
-    @jit
-    def update_func(params, x, y):
-        grads = grad(loss_func)(params, x, y)
-        return [(w - 0.05 * dw, b - 0.05 * db) for (w, b), (dw, db) in zip(params, grads)]
-
+    keys = random.split(random.PRNGKey(seed), len(LAYER_SIZES) - 1)
+    model = [_random_init(m, n, k) for m, n, k in zip(LAYER_SIZES[:-1], LAYER_SIZES[1:], keys)]
     return JaxClassifier(
         model=model,
-        predict_func=predict_func,
-        loss_func=loss_func,
-        update_func=update_func,
+        predict_func=_predict_func,
+        loss_func=_loss_func,
+        update_func=_update_func,
         input_shape=INPUT_SHAPE,
         nb_classes=NB_CLASSES,
     )
@@ -149,36 +155,158 @@ class TestLossGradient:
         assert np.isfinite(grads).all()
 
 
-class TestNotImplementedMethods:
-    """Document the current experimental API surface.
+class TestClassGradient:
+    def test_all_classes_shape(self, classifier, dataset):
+        x, _ = dataset
+        grads = classifier.class_gradient(x)
+        assert grads.shape == (x.shape[0], NB_CLASSES, *INPUT_SHAPE)
+        assert np.isfinite(grads).all()
 
-    These methods currently raise ``NotImplementedError`` and are tracked by
-    Phase 3.4 for implementation. The tests here pin the documented behavior so that
-    the surface contract cannot regress silently.
+    def test_single_int_label_shape(self, classifier, dataset):
+        x, _ = dataset
+        grads = classifier.class_gradient(x, label=1)
+        assert grads.shape == (x.shape[0], 1, *INPUT_SHAPE)
+
+    def test_per_sample_label_shape(self, classifier, dataset):
+        x, _ = dataset
+        labels = np.arange(x.shape[0]) % NB_CLASSES
+        grads = classifier.class_gradient(x, label=labels)
+        assert grads.shape == (x.shape[0], 1, *INPUT_SHAPE)
+
+    def test_all_classes_matches_single_int(self, classifier, dataset):
+        x, _ = dataset
+        target = 2
+        full = classifier.class_gradient(x)
+        single = classifier.class_gradient(x, label=target)
+        np.testing.assert_allclose(full[:, target : target + 1], single, atol=1e-5)
+
+    def test_bad_label_shape_raises(self, classifier, dataset):
+        x, _ = dataset
+        with pytest.raises(ValueError):
+            classifier.class_gradient(x, label=np.zeros((x.shape[0], 2)))
+
+
+class TestComputeLoss:
+    def test_returns_numpy_scalar(self, classifier, dataset):
+        x, y = dataset
+        loss = classifier.compute_loss(x=x, y=y)
+        assert isinstance(loss, np.ndarray)
+        assert loss.shape == ()
+        assert np.isfinite(loss)
+
+    def test_matches_manual_loss(self, classifier, dataset):
+        x, y = dataset
+        loss = float(classifier.compute_loss(x=x, y=y))
+        preds = classifier.predict(x)
+        manual = -float(np.mean(preds * y))
+        np.testing.assert_allclose(loss, manual, atol=1e-5)
+
+
+class TestSave:
+    def test_save_creates_model_file(self, classifier, tmp_path):
+        filename = "jax_model"
+        classifier.save(filename=filename, path=str(tmp_path))
+        assert (tmp_path / (filename + ".model")).exists()
+
+    def test_save_creates_nested_directories(self, classifier, tmp_path):
+        filename = "jax_model"
+        nested = tmp_path / "does" / "not" / "exist"
+        classifier.save(filename=filename, path=str(nested))
+        assert (nested / (filename + ".model")).exists()
+
+
+class TestPickle:
+    """Exercise ``__getstate__`` / ``__setstate__`` directly.
+
+    Full ``pickle.dumps`` of a ``JaxClassifier`` round-trip requires the user's
+    ``predict_func``, ``loss_func``, and ``update_func`` to be defined at module
+    top level so pickle can reach them by qualified name. Users with closures
+    should reach for ``cloudpickle`` or ``dill``. Here we verify just the state
+    machinery so the contract is pinned without constraining how users build the
+    classifier.
     """
 
-    def test_fit_generator_raises(self, classifier):
-        with pytest.raises(NotImplementedError):
-            classifier.fit_generator(generator=None, nb_epochs=1)
+    def test_getstate_converts_model_to_numpy(self, classifier):
+        state = classifier.__getstate__()
+        assert "_model" in state
+        for layer in state["_model"]:
+            for param in layer:
+                assert isinstance(param, np.ndarray)
 
-    def test_class_gradient_raises(self, classifier, dataset):
+    def test_setstate_restores_predictions(self, classifier, dataset):
         x, _ = dataset
-        with pytest.raises(NotImplementedError):
-            classifier.class_gradient(x)
+        before = classifier.predict(x)
 
-    def test_get_activations_raises(self, classifier, dataset):
-        x, _ = dataset
-        with pytest.raises(NotImplementedError):
-            classifier.get_activations(x, layer=0, batch_size=4)
+        state = classifier.__getstate__()
 
-    def test_save_raises(self, classifier, tmp_path):
-        with pytest.raises(NotImplementedError):
-            classifier.save(filename="jax_model", path=str(tmp_path))
+        # Build an uninitialized instance and restore from state.
+        restored = JaxClassifier.__new__(JaxClassifier)
+        restored.__setstate__(state)
 
-    def test_compute_loss_raises(self, classifier, dataset):
+        after = restored.predict(x)
+        np.testing.assert_allclose(before, after, atol=1e-5)
+        assert restored.nb_classes == classifier.nb_classes
+        assert restored.input_shape == classifier.input_shape
+
+    def test_setstate_rehydrates_to_jax_arrays(self, classifier):
+        import jax.numpy as _jnp
+
+        state = classifier.__getstate__()
+        restored = JaxClassifier.__new__(JaxClassifier)
+        restored.__setstate__(state)
+        for layer in restored.model:
+            for param in layer:
+                # jax arrays duck-type as jnp.ndarray / jax.Array
+                assert isinstance(param, (_jnp.ndarray, type(_jnp.zeros(1))))
+
+
+class TestFitGenerator:
+    def test_fit_generator_reduces_loss(self, dataset):
+        from art.data_generators import NumpyDataGenerator
+
+        clf = _build_classifier(seed=4)
         x, y = dataset
-        with pytest.raises(NotImplementedError):
-            classifier.compute_loss(x=x, y=y)
+
+        gen = NumpyDataGenerator(x, y, batch_size=4, drop_remainder=False, shuffle=False)
+
+        # NumpyDataGenerator exposes batches via __next__ — wrap it in a minimal
+        # DataGenerator subclass so get_batch() cycles through batches.
+        from art.data_generators import DataGenerator
+
+        class _CyclicBatchGen(DataGenerator):
+            def __init__(self, inner):
+                super().__init__(size=inner.size, batch_size=inner.batch_size)
+                self._inner = inner
+                self._index = 0
+
+            def get_batch(self):
+                # Round-robin through batches
+                n = self._inner.batches_per_epoch
+                start = (self._index % n) * self._inner.batch_size
+                end = start + self._inner.batch_size
+                self._index += 1
+                return self._inner.x[start:end], self._inner.y[start:end]
+
+        wrapped = _CyclicBatchGen(gen)
+
+        def cross_entropy(clf_):
+            preds = clf_.predict(x)
+            return -float(np.mean(np.sum(preds * y, axis=1)))
+
+        loss_before = cross_entropy(clf)
+        clf.fit_generator(wrapped, nb_epochs=20)
+        loss_after = cross_entropy(clf)
+        assert loss_after < loss_before
+
+
+class TestGetActivationsNotImplemented:
+    """get_activations stays NotImplementedError because the functional JAX model
+    represented as a list of parameters has no generic layer-index surface."""
+
+    def test_get_activations_raises_with_explanatory_message(self, classifier, dataset):
+        x, _ = dataset
+        with pytest.raises(NotImplementedError, match="functional"):
+            classifier.get_activations(x, layer=0, batch_size=4)
 
 
 class TestMetadata:

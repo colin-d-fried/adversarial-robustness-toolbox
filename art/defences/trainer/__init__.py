@@ -1,5 +1,30 @@
 """
 Module implementing train-based defences against adversarial attacks.
+
+These trainers wrap an ART classifier and augment/modify the training
+loop to produce a more robust model. All trainers expect a classifier
+that implements ``fit`` and ``loss_gradient``; framework-specific
+variants (``*PyTorch``) additionally require a ``PyTorchClassifier``.
+
+Framework support
+-----------------
+- Framework-agnostic (any ART classifier):
+  ``AdversarialTrainer``, ``AdversarialTrainerMadryPGD``,
+  ``AdversarialTrainerFBF``, ``AdversarialTrainerTRADES``,
+  ``AdversarialTrainerAWP``, ``AdversarialTrainerOAAT``,
+  ``DPInstaHideTrainer``.
+- PyTorch-only:
+  ``AdversarialTrainerCertifiedPytorch``,
+  ``AdversarialTrainerCertifiedIBPPyTorch``,
+  ``AdversarialTrainerFBFPyTorch``,
+  ``AdversarialTrainerTRADESPyTorch``,
+  ``AdversarialTrainerAWPPyTorch``,
+  ``AdversarialTrainerOAATPyTorch``.
+
+Known activation-shape constraint: ``AdversarialTrainerOAATPyTorch``
+assumes convolutional 4D activation tensors ``(N, C, H, W)`` in
+``normalize_concatenate_activations``. Other trainers do not inspect
+activation shape.
 """
 
 from art.defences.trainer.trainer import Trainer

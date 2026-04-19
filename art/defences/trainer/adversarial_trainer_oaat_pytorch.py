@@ -20,7 +20,25 @@ This is a PyTorch implementation of the Oracle Aligned Adversarial Training (OAA
 for adversarial training for defence against larger perturbations.
 
 | Paper link: https://link.springer.com/chapter/10.1007/978-3-031-20065-6_18
+
+Scope
+-----
+- Supported estimators: :class:`art.estimators.classification.pytorch.PyTorchClassifier`
+  only. Requires a PyTorch model whose ``get_activations`` returns 4D
+  convolutional feature maps.
+- Data modalities: image classification with convolutional backbones.
+  The ``normalize_concatenate_activations`` helper indexes
+  ``size_temp_activation[2]`` and ``size_temp_activation[3]`` (the
+  spatial H/W dimensions), so activations must be **4D** tensors of
+  shape ``(N, C, H, W)``. Non-convolutional or non-4D activation layers
+  are not supported by this trainer.
+- Required attacks: one proxy PGD attack and a list of OAAT attacks
+  (passed via ``proxy_classifier`` and ``list_avg_models`` respectively).
+- Known limitations: OAAT is computationally expensive — each training
+  step runs multiple PGD attacks and activation-alignment losses. Works
+  best with CUDA-enabled GPUs.
 """
+
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations
 
 from collections import OrderedDict

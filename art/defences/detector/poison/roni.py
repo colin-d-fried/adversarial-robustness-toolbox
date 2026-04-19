@@ -19,6 +19,24 @@
 This module implements the Reject on Negative Impact (RONI) defense by Nelson et al. (2019)
 
 | Paper link: https://people.eecs.berkeley.edu/~tygar/papers/SML/misleading.learners.pdf
+
+Scope
+-----
+- Supported estimators: any ART classifier supporting ``clone_for_refitting``
+  and retraining on a trusted calibration set. Originally designed for
+  binary classifiers (e.g. spam filters) but applicable to any classifier
+  whose validation accuracy is stable enough to detect impact of a single
+  added sample.
+- Data modalities: tabular / low-dimensional data and small models
+  where leave-one-in retraining is tractable. Deep networks are usually
+  too expensive for RONI to be practical.
+- Required inputs: a trusted calibration set (``x_val`` / ``y_val``) and
+  a ``perf_func`` that measures classifier performance (defaults to
+  accuracy). Samples whose inclusion hurts performance beyond
+  ``calibration_factor`` standard deviations are flagged as poisoned.
+- Known limitations: detection quality depends on the calibration set
+  being clean and representative; poisoning attacks that preserve
+  overall accuracy (stealthy backdoors) can evade RONI.
 """
 
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations

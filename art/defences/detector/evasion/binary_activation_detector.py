@@ -18,7 +18,28 @@
 """
 Module containing different methods for the detection of adversarial examples. All models are considered to be binary
 detectors.
+
+Scope
+-----
+- :class:`BinaryActivationDetector` wraps two estimators:
+  * a classifier (``NeuralNetworkMixin``) that exposes activations at a
+    chosen ``layer`` via ``get_activations``;
+  * a detector (``ClassifierNeuralNetwork``) whose ``input_shape`` must
+    match the flattened-or-native shape returned by the chosen layer.
+- Supported estimators: any ART-wrapped neural network classifier with a
+  working ``get_activations`` method (PyTorch, TensorFlow, Keras, and
+  HuggingFace). After the HuggingFace output-hook fix, activations are
+  returned at their natural rank — callers must ensure the detector's
+  ``input_shape`` matches that shape (or flatten manually before feeding
+  the detector).
+- Data modalities: framework-agnostic. Commonly used on image
+  classifiers to detect evasion attacks, but applicable to any input
+  modality the wrapped classifier accepts.
+- Known limitations: detector quality depends on training it on a mix
+  of clean and adversarial examples that are representative of the
+  deployment-time attack distribution.
 """
+
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations
 
 import logging

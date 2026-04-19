@@ -23,7 +23,29 @@ This module implements methods performing poisoning detection based on activatio
 | Please keep in mind the limitations of defences. For more information on the limitations of this
     defence, see https://arxiv.org/abs/1905.13409 . For details on how to evaluate classifier security
     in general, see https://arxiv.org/abs/1902.06705
+
+Scope
+-----
+- Supported estimators: any neural-network classifier implementing
+  :class:`art.estimators.classification.classifier.ClassifierNeuralNetwork`
+  (``KerasClassifier``, ``PyTorchClassifier``, ``TensorFlowV2Classifier``,
+  ``HuggingFaceClassifierPyTorch``, ...). The classifier must expose
+  non-empty ``layer_names`` and a working ``get_activations`` method.
+- Data modalities: framework-agnostic — works with any input shape the
+  wrapped classifier accepts (image, audio, tabular). Activations are
+  flattened internally via ``np.reshape(activations, (batch, -1))`` before
+  clustering, so layers with any output rank (1D, 2D, 3D, 4D, ...) are
+  supported.
+- Clustering: ``KMeans`` (default); activations can optionally be
+  dimension-reduced first via ``PCA``, ``FastICA``, or ``TSNE`` (see
+  ``valid_reduce`` / ``valid_clustering``).
+- Cluster analysis: one of ``smaller``, ``distance``, ``relative-size``,
+  or ``silhouette-scores`` (see ``valid_analysis``).
+- Known limitations: the defence assumes a clean subset per class is
+  available for analysis and that poisoned and clean samples separate in
+  the chosen activation space. See the Turner et al. rebuttal link above.
 """
+
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations
 
 import copy

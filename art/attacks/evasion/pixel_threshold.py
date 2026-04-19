@@ -1278,7 +1278,7 @@ class DifferentialEvolutionSolver:  # pragma: no cover
         ##############
         itersize = max(0, min(len(self.population), self.maxfun - self._nfev + 1))
         candidates = self.population[:itersize]
-        parameters = np.array([self._scale_parameters(c) for c in candidates])  # TODO: can be vectorized
+        parameters = self._scale_parameters(candidates)
         energies = self.func(parameters, *self.args)
         self.population_energies = energies
         self._nfev += itersize
@@ -1333,7 +1333,7 @@ class DifferentialEvolutionSolver:  # pragma: no cover
         trials = np.array([self._mutate(c) for c in range(itersize)])  # TODO:can be vectorized
         for trial in trials:
             self._ensure_constraint(trial)
-        parameters = np.array([self._scale_parameters(trial) for trial in trials])
+        parameters = self._scale_parameters(trials)
         energies = self.func(parameters, *self.args)
         self._nfev += itersize
 

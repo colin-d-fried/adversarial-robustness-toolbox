@@ -1451,15 +1451,20 @@ class L0Optimizer(Optimizer):  # pragma: no cover
         delta_bdotdelta = c - bdotdelta
 
         for k in range(x0.shape[0]):
+            # Keep separate strict-positive and strict-negative flags so the
+            # b[k] == 0 and delta_bdotdelta == 0 edge cases fall into the final
+            # branch, matching the original strict-inequality behaviour.
             b_pos = b[k] > 0
+            b_neg = b[k] < 0
             delta_pos = delta_bdotdelta > 0
+            delta_neg = delta_bdotdelta < 0
             if b_pos and delta_pos:
                 total_b[k] = (u - x0[k]) * b[k]  # pos
                 total[k] = u - x0[k]
-            elif b_pos and not delta_pos:
+            elif b_pos and delta_neg:
                 total_b[k] = (ell - x0[k]) * b[k]  # neg
                 total[k] = ell - x0[k]
-            elif not b_pos and delta_pos:
+            elif b_neg and delta_pos:
                 total_b[k] = (ell - x0[k]) * b[k]  # pos
                 total[k] = ell - x0[k]
             else:

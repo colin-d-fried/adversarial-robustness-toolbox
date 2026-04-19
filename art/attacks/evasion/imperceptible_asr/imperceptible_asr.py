@@ -841,21 +841,19 @@ class PsychoacousticMasker:
         :return: Individual threshold vector of shape `(window_size // 2 + 1)`.
         """
         delta_shift = -6.025 - 0.275 * self.bark
-        threshold = np.zeros(masker_idx.shape + self.bark.shape)
-        # TODO reduce for loop
-        for k, (masker_j, masker) in enumerate(zip(masker_idx, maskers)):
-            # critical band rate of the masker
-            z_j = self.bark[masker_j]
-            # distance maskees to masker in bark
-            delta_z = self.bark - z_j
-            # define two-slope spread function:
-            #   if delta_z <= 0, spread_function = 27*delta_z
-            #   if delta_z > 0, spread_function = [-27+0.37*max(PSD_masker-40,0]*delta_z
-            spread_function = 27 * delta_z
-            spread_function[delta_z > 0] = (-27 + 0.37 * max(masker - 40, 0)) * delta_z[delta_z > 0]
+        # critical band rate of each masker
+        z_j = self.bark[masker_idx]  # shape: (num_maskers,)
+        # distance maskees to masker in bark for every (masker, bark) pair
+        delta_z = self.bark[np.newaxis, :] - z_j[:, np.newaxis]  # shape: (num_maskers, num_bark)
+        # two-slope spread function:
+        #   if delta_z <= 0, spread_function = 27 * delta_z
+        #   if delta_z > 0,  spread_function = (-27 + 0.37 * max(PSD_masker - 40, 0)) * delta_z
+        spread_function = 27 * delta_z
+        positive_mask = delta_z > 0
+        slope = -27 + 0.37 * np.maximum(maskers - 40, 0)  # shape: (num_maskers,)
+        spread_function[positive_mask] = (slope[:, np.newaxis] * delta_z)[positive_mask]
 
-            # calculate threshold
-            threshold[k, :] = masker + delta_shift[masker_j] + spread_function
+        threshold = maskers[:, np.newaxis] + delta_shift[masker_idx][:, np.newaxis] + spread_function
         return threshold
 
     def calculate_global_threshold(self, individual_threshold):

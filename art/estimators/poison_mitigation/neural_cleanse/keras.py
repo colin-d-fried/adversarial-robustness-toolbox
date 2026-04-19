@@ -61,6 +61,7 @@ class KerasNeuralCleanse(NeuralCleanseMixin, KerasClassifier):
         "early_stop_patience",
         "cost_multiplier_up",
         "cost_multiplier_down",
+        "activation_threshold_multiplier",
         "batch_size",
     ]
 
@@ -85,6 +86,7 @@ class KerasNeuralCleanse(NeuralCleanseMixin, KerasClassifier):
         early_stop_threshold: float = 0.99,
         early_stop_patience: int = 10,
         cost_multiplier: float = 1.5,
+        activation_threshold_multiplier: float = 1.0,
         batch_size: int = 32,
     ):
         """
@@ -120,6 +122,8 @@ class KerasNeuralCleanse(NeuralCleanseMixin, KerasClassifier):
         :param early_stop_threshold: How close values need to come to max value to start counting early stop
         :param early_stop_patience: How long to wait to determine early stopping in the Neural Cleanse optimization
         :param cost_multiplier: How much to change the cost in the Neural Cleanse optimization
+        :param activation_threshold_multiplier: Multiplier for standard deviation when computing the activation
+                                                threshold for filtering mitigation.
         :param batch_size: The batch size for optimizations in the Neural Cleanse optimization
         """
         import tensorflow as tf
@@ -149,6 +153,7 @@ class KerasNeuralCleanse(NeuralCleanseMixin, KerasClassifier):
             early_stop_patience=early_stop_patience,
             patience=patience,
             cost_multiplier=cost_multiplier,
+            activation_threshold_multiplier=activation_threshold_multiplier,
             batch_size=batch_size,
         )
         mask = np.random.uniform(size=super().input_shape)

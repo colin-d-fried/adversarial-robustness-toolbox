@@ -54,6 +54,7 @@ class NeuralCleanseMixin(AbstainPredictorMixin):
         early_stop_threshold: float = 0.99,
         early_stop_patience: int = 10,
         cost_multiplier: float = 1.5,
+        activation_threshold_multiplier: float = 1.0,
         batch_size: int = 32,
         **kwargs,
     ) -> None:
@@ -71,6 +72,8 @@ class NeuralCleanseMixin(AbstainPredictorMixin):
         :param early_stop_threshold: How close values need to come to max value to start counting early stop
         :param early_stop_patience: How long to wait to determine early stopping in the Neural Cleanse optimization
         :param cost_multiplier: How much to change the cost in the Neural Cleanse optimization
+        :param activation_threshold_multiplier: Multiplier for standard deviation when computing the activation
+                                                threshold for filtering mitigation.
         :param batch_size: The batch size for optimizations in the Neural Cleanse optimization
         """
         super().__init__(*args, **kwargs)
@@ -85,6 +88,7 @@ class NeuralCleanseMixin(AbstainPredictorMixin):
         self.early_stop_patience = early_stop_patience
         self.cost_multiplier_up = cost_multiplier
         self.cost_multiplier_down = cost_multiplier**1.5
+        self.activation_threshold_multiplier = activation_threshold_multiplier
         self.batch_size = batch_size
         self.top_indices: list[int] = []
         self.activation_threshold = 0
@@ -208,8 +212,9 @@ class NeuralCleanseMixin(AbstainPredictorMixin):
 
                 # if average activation for selected neurons is above a threshold, flag input and abstain
                 # activation over threshold function can be called at predict
-                # TODO: explore different values for threshold
-                self.activation_threshold = avg_clean_activation + 1 * std_clean_activation
+                self.activation_threshold = (
+                    avg_clean_activation + self.activation_threshold_multiplier * std_clean_activation
+                )
 
             else:  # pragma: no cover
                 raise TypeError("Mitigation type: `" + mitigation_type + "` not supported")

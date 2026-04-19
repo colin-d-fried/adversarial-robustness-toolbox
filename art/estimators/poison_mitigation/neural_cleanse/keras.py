@@ -61,6 +61,7 @@ class KerasNeuralCleanse(NeuralCleanseMixin, KerasClassifier):
         "early_stop_patience",
         "cost_multiplier_up",
         "cost_multiplier_down",
+        "activation_threshold_multiplier",
         "batch_size",
     ]
 

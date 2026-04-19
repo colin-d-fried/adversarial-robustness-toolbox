@@ -1333,7 +1333,9 @@ class DifferentialEvolutionSolver:  # pragma: no cover
         trials = np.array([self._mutate(c) for c in range(itersize)])  # TODO:can be vectorized
         for trial in trials:
             self._ensure_constraint(trial)
-        parameters = self._scale_parameters(trials)
+        # Guard against empty trials: when itersize == 0, trials has shape (0,) which cannot
+        # broadcast against the shape-(parameter_count,) scale arrays in _scale_parameters.
+        parameters = self._scale_parameters(trials) if len(trials) > 0 else np.array([])
         energies = self.func(parameters, *self.args)
         self._nfev += itersize
 

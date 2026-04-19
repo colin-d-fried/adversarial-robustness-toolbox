@@ -42,6 +42,7 @@
 """
 This module implements Brendel and Bethge attack.
 """
+
 from __future__ import annotations
 
 # pylint: disable=invalid-name,missing-class-docstring,missing-function-docstring,old-non-ascii-name,unused-variable
@@ -2288,10 +2289,17 @@ class BrendelBethgeAttack(EvasionAttack):
             if converged.all():
                 break  # pragma: no cover
 
-            # get logits and local boundary geometry
-            # TODO: only perform forward pass on non-converged samples
+            # Only run the expensive forward/backward passes for samples that have not
+            # yet converged. Results are scattered back into N-sized arrays so that the
+            # rest of the loop (distance bookkeeping, best-adv updates, solver indexing)
+            # keeps operating on the full batch without special-casing.
+            active = ~converged
+            active_indices = np.where(active)[0]
 
-            logits = self.estimator.predict(x=x)
+            x_active = x[active]
+            logits_active = self.estimator.predict(x=x_active)
+            logits = np.zeros((N, logits_active.shape[1]), dtype=logits_active.dtype)
+            logits[active] = logits_active
 
             exclude = classes
             logits_exclude = logits.copy()
@@ -2309,7 +2317,9 @@ class BrendelBethgeAttack(EvasionAttack):
 
             logits_diffs = logits[rows, c_minimize] - logits[rows, c_maximize]
 
-            _boundary = self.estimator.loss_gradient(x=x, y=y)
+            _boundary_active = self.estimator.loss_gradient(x=x_active, y=y[active])
+            _boundary = np.zeros_like(x)
+            _boundary[active] = _boundary_active
 
             if self.targeted:
                 _boundary = -_boundary
@@ -2321,7 +2331,11 @@ class BrendelBethgeAttack(EvasionAttack):
             closer = distances < source_norms
             closer = np.squeeze(closer)
             is_advs = logits_diffs < 0
+            # Converged samples keep their current best adversarial; ensure they are
+            # never selected as "closer" even if the zero-padded logits would suggest
+            # it (is_advs above is False for them since logits_diffs == 0).
             closer = np.logical_and(closer, is_advs)
+            closer = np.logical_and(closer, active)
 
             x_np_flatten = x.reshape((N, -1))
 
@@ -2355,23 +2369,16 @@ class BrendelBethgeAttack(EvasionAttack):
             )
 
             # employ solver to find optimal step within trust region for each sample
-            deltas, k = [], 0
+            deltas = [np.zeros_like(x0_np_flatten[sample]) for sample in range(N)]
 
-            for sample in range(N):
-                if converged[sample]:
-                    # don't perform optimisation on converged samples
-                    deltas.append(np.zeros_like(x0_np_flatten[sample]))  # pragma: no cover
-                else:
-                    _x0 = x0_np_flatten[sample]
-                    _x = x_np_flatten[sample]
-                    _b = boundary[k].flatten()
-                    _c = corr_logits_diffs[k]
-                    r = region[sample]
+            for sample in active_indices:
+                _x0 = x0_np_flatten[sample]
+                _x = x_np_flatten[sample]
+                _b = boundary[sample].flatten()
+                _c = corr_logits_diffs[sample]
+                r = region[sample]
 
-                    delta = self._optimizer.solve(_x0, _x, _b, bounds[0], bounds[1], _c, r)  # type: ignore
-                    deltas.append(delta)
-
-                    k += 1  # idx of masked sample
+                deltas[sample] = self._optimizer.solve(_x0, _x, _b, bounds[0], bounds[1], _c, r)  # type: ignore
 
             deltas_array = np.stack(deltas).astype(np.float32)
 
@@ -2545,13 +2552,13 @@ class BrendelBethgeAttack(EvasionAttack):
         """
         # First set upper and lower bounds as well as the threshold for the binary search
         if norm == 2:
-            (upper_bound, lower_bound) = (np.array(1.0), np.array(0.0))
+            upper_bound, lower_bound = (np.array(1.0), np.array(0.0))
 
             if threshold is None:
                 threshold = self.theta
 
         else:
-            (upper_bound, lower_bound) = (
+            upper_bound, lower_bound = (
                 np.max(abs(original_sample - current_sample)),
                 np.array(0.0),
             )

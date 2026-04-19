@@ -19,6 +19,7 @@
 This module implements the abstract estimator `HuggingFaceClassifier` using the PyTorchClassifier as a backend
 to interface with ART.
 """
+
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -323,11 +324,7 @@ class HuggingFaceClassifierPyTorch(PyTorchClassifier):
         def get_feature(name):
             # the hook signature
             def hook(model, input, output):  # pylint: disable=redefined-builtin,unused-argument
-                # TODO: this is using the input, rather than the output, to circumvent the fact
-                # TODO: that flatten is not a layer in pytorch, and the activation defence expects
-                # TODO: a flattened input. A better option is to refactor the activation defence
-                # TODO: to not crash if non 2D inputs are provided.
-                self._features[name] = input
+                self._features[name] = output
 
             return hook
 
@@ -346,10 +343,13 @@ class HuggingFaceClassifierPyTorch(PyTorchClassifier):
         if framework:
             if isinstance(x_preprocessed, torch.Tensor):
                 self._model(x_preprocessed)
-                return self._features[self._layer_names[layer_index]][0]
-            input_tensor = torch.from_numpy(x_preprocessed)
-            self._model(input_tensor.to(self._device))
-            return self._features[self._layer_names[layer_index]][0]
+            else:
+                input_tensor = torch.from_numpy(x_preprocessed)
+                self._model(input_tensor.to(self._device))
+            layer_output = self._features[self._layer_names[layer_index]]
+            if isinstance(layer_output, tuple):
+                return layer_output[0]
+            return layer_output
 
         # Run prediction with batch processing
         results = []

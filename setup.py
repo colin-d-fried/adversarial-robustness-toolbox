@@ -8,7 +8,7 @@ with open("README.md", "r") as fh:
 
 install_requires = [
     "numpy>=1.18.0",
-    "scipy>=1.4.1",
+    "scipy>=1.9.0",
     "scikit-learn>=0.22.2",
     "six",
     "setuptools",
@@ -22,7 +22,7 @@ docs_require = [
     "sphinx-autodoc-typehints",
     "matplotlib",
     "numpy>=1.18.0",
-    "scipy>=1.4.1",
+    "scipy>=1.9.0",
     "six>=1.13.0",
     "scikit-learn>=0.22.2",
     "Pillow>=6.0.0",

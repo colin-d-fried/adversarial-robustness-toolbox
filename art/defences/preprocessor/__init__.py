@@ -1,5 +1,30 @@
 """
 Module implementing preprocessing defences against adversarial attacks.
+
+Preprocessors transform model inputs before they reach the classifier, either
+at prediction time, at training time, or both. Each preprocessor declares
+``apply_fit`` / ``apply_predict`` flags that control when it is active.
+
+Data-modality guide
+-------------------
+- Image (continuous pixel arrays):
+  ``FeatureSqueezing``, ``GaussianAugmentation``, ``JpegCompression``,
+  ``LabelSmoothing``, ``PixelDefend``, ``SpatialSmoothing``,
+  ``SpatialSmoothingPyTorch``, ``SpatialSmoothingTensorFlowV2``,
+  ``ThermometerEncoding``, ``TotalVarMin``, ``CutMix`` / ``CutMixPyTorch`` /
+  ``CutMixTensorFlowV2``, ``Cutout`` / ``CutoutPyTorch`` / ``CutoutTensorFlowV2``,
+  ``Mixup`` / ``MixupPyTorch`` / ``MixupTensorFlowV2``.
+- Video (temporal image stacks):
+  ``VideoCompression``, ``VideoCompressionPyTorch``.
+- Audio (waveform or time-series):
+  ``Mp3Compression``, ``Mp3CompressionPyTorch``, ``Resample``.
+- Generic / any modality:
+  ``LabelSmoothing`` (targets only), ``GaussianAugmentation`` (adds noise
+  to arbitrary tensors).
+
+Framework-specific variants (``*PyTorch`` / ``*TensorFlowV2``) integrate
+with that framework's autograd graph and should be used when the
+surrounding estimator is framework-aware.
 """
 
 from art.defences.preprocessor.cutmix.cutmix import CutMix

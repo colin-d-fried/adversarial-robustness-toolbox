@@ -19,7 +19,25 @@
 This module implements methods performing poisoning detection based on data provenance.
 
 | Paper link: https://ieeexplore.ieee.org/stamp/stamp.jsp?tp=&arnumber=8473440
+
+Scope
+-----
+- Supported estimators: any ART classifier supporting ``clone_for_refitting``
+  and incremental ``fit`` on a subset of data. Typically used with
+  scikit-learn-backed classifiers (e.g. ``ScikitlearnSVC``,
+  ``ScikitlearnLogisticRegression``) on tabular data, but works with any
+  compatible estimator.
+- Data modalities: tabular / feature-based data where per-segment
+  accuracy impact is meaningful. Not designed for image or audio
+  pipelines that require full-epoch training.
+- Required inputs: the training data must be annotated with provenance
+  metadata (``p_train``) identifying the source device / contributor of
+  each sample. A trusted validation set ``x_val``/``y_val`` is optional
+  but improves detection.
+- Known limitations: relies on being able to retrain the model cheaply
+  once per provenance segment; expensive for large deep networks.
 """
+
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations
 
 import logging

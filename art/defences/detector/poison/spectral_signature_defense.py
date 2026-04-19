@@ -22,7 +22,27 @@ This module implements methods performing backdoor poisoning detection based on 
 
 | Please keep in mind the limitations of defenses. For more information on the limitations of this
     specific defense, see https://arxiv.org/abs/1905.13409 .
+
+Scope
+-----
+- Supported estimators: neural-network classifiers implementing
+  :class:`art.estimators.classification.classifier.ClassifierNeuralNetwork`
+  with a working ``get_activations`` method. Typically used with
+  representation layers (e.g. the penultimate dense layer) whose outputs
+  cluster by class.
+- Data modalities: framework-agnostic. Usually applied to image
+  classifiers trained with backdoor triggers, but works with any input
+  type the underlying estimator accepts.
+- Analysis: computes the top singular value of per-class mean-centered
+  activations and flags samples with the largest projection magnitudes
+  as suspected poisoned. Requires ``batch_size``, ``eps_multiplier``,
+  ``ub_pct_poison``, and ``expected_pp_poison`` to be tuned to the
+  expected poisoning rate.
+- Known limitations: assumes poisoned samples share a common trigger
+  signal detectable in a low-rank subspace. May fail on adaptive
+  backdoors designed to spread across many components.
 """
+
 from __future__ import absolute_import, division, print_function, unicode_literals, annotations
 
 from typing import TYPE_CHECKING

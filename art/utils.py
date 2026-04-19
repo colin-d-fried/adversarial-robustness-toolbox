@@ -25,6 +25,7 @@ from collections.abc import Callable
 import logging
 import math
 import os
+import pickle
 import shutil
 import sys
 import tarfile
@@ -35,7 +36,6 @@ from inspect import signature
 from typing import TYPE_CHECKING, Optional, Tuple, Union
 
 import numpy as np
-import six
 from scipy.special import gammainc
 from tqdm.auto import tqdm
 
@@ -1187,9 +1187,9 @@ def load_cifar10(
         """
         with open(fpath, "rb") as file_:
             if sys.version_info < (3,):
-                content = six.moves.cPickle.load(file_)
+                content = pickle.load(file_)
             else:
-                content = six.moves.cPickle.load(file_, encoding="bytes")
+                content = pickle.load(file_, encoding="bytes")
                 content_decoded = {}
                 for key, value in content.items():
                     content_decoded[key.decode("utf8")] = value
@@ -1618,8 +1618,8 @@ def get_file(
         try:
             for url_i in url_list:
                 try:
-                    from six.moves.urllib.error import HTTPError, URLError
-                    from six.moves.urllib.request import urlretrieve
+                    from urllib.error import HTTPError, URLError
+                    from urllib.request import urlretrieve
 
                     # The following two lines should prevent occasionally occurring
                     # [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed (_ssl.c:847)

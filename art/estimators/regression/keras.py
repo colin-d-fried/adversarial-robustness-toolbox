@@ -32,7 +32,6 @@ from typing import (
 )
 
 import numpy as np
-import six
 
 from art import config
 from art.estimators.keras import KerasEstimator
@@ -172,7 +171,7 @@ class KerasRegressor(RegressorMixin, KerasEstimator):
             loss_function = k.mean_squared_error
         else:
             self._orig_loss = self._model.loss
-            if isinstance(self._model.loss, six.string_types):
+            if isinstance(self._model.loss, str):
                 if self._model.loss in [
                     "mean_squared_error",
                     "mean_absolute_error",
@@ -497,7 +496,7 @@ class KerasRegressor(RegressorMixin, KerasEstimator):
             import keras.backend as k
         from art.config import ART_NUMPY_DTYPE
 
-        if isinstance(layer, six.string_types):
+        if isinstance(layer, str):
             if layer not in self._layer_names:  # pragma: no cover
                 raise ValueError(f"Layer name {layer} is not part of the graph.")
             layer_name = layer

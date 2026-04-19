@@ -26,7 +26,6 @@ import logging
 from typing import TYPE_CHECKING
 
 import numpy as np
-import six
 from tqdm.auto import trange
 
 from art.config import ART_NUMPY_DTYPE
@@ -409,7 +408,7 @@ class ElasticNet(EvasionAttack):
         if not isinstance(self.batch_size, int) or self.batch_size < 1:
             raise ValueError("The batch size must be an integer greater than zero.")
 
-        if not isinstance(self.decision_rule, six.string_types) or self.decision_rule not in ["EN", "L1", "L2"]:
+        if not isinstance(self.decision_rule, str) or self.decision_rule not in ["EN", "L1", "L2"]:
             raise ValueError("The decision rule only supports `EN`, `L1`, `L2`.")
 
         if not isinstance(self.verbose, bool):

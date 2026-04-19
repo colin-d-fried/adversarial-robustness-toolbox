@@ -10,7 +10,6 @@ install_requires = [
     "numpy>=1.18.0",
     "scipy>=1.4.1",
     "scikit-learn>=0.22.2",
-    "six",
     "setuptools",
     "tqdm",
 ]
@@ -23,7 +22,6 @@ docs_require = [
     "matplotlib",
     "numpy>=1.18.0",
     "scipy>=1.4.1",
-    "six>=1.13.0",
     "scikit-learn>=0.22.2",
     "Pillow>=6.0.0",
 ]

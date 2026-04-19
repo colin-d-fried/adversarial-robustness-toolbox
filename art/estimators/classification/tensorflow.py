@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING
 from tqdm.auto import tqdm
 
 import numpy as np
-import six
 
 from art.estimators.tensorflow import TensorFlowV2Estimator
 from art.estimators.classification.classifier import ClassGradientsMixin, ClassifierMixin
@@ -674,7 +673,7 @@ class TensorFlowV2Classifier(ClassGradientsMixin, ClassifierMixin, TensorFlowV2E
         if self.layer_names is None:  # pragma: no cover
             raise ValueError("No layer names identified.")
 
-        if isinstance(layer, six.string_types):
+        if isinstance(layer, str):
             if layer not in self.layer_names:  # pragma: no cover
                 raise ValueError(f"Layer name {layer} is not part of the graph.")
             for i_name, name in enumerate(self.layer_names):

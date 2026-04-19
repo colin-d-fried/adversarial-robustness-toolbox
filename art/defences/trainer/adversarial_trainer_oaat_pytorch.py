@@ -29,7 +29,6 @@ import os
 import time
 from typing import TYPE_CHECKING
 
-import six
 import numpy as np
 from tqdm.auto import trange
 
@@ -746,7 +745,7 @@ class AdversarialTrainerOAATPyTorch(AdversarialTrainerOAAT):
 
         list_layer_names = []
         for layer in layers:
-            if isinstance(layer, six.string_types):
+            if isinstance(layer, str):
                 if layer not in p_classifier._layer_names:
                     raise ValueError(f"Layer name {layer} not supported")
                 layer_name = layer

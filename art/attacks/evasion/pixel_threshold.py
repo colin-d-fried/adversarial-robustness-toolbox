@@ -39,7 +39,6 @@ import numpy as np
 # lines `453-1457`.
 # Otherwise, may use Tensorflow's implementation of DE.
 
-from six import string_types
 import scipy
 from scipy._lib._util import check_random_state
 
@@ -1062,7 +1061,7 @@ class DifferentialEvolutionSolver:  # pragma: no cover
         self.population_shape = (self.num_population_members, self.parameter_count)
 
         self._nfev = 0
-        if isinstance(init, string_types):
+        if isinstance(init, str):
             if init == "latinhypercube":
                 self.init_population_lhs()
             elif init == "random":

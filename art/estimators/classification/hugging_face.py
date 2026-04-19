@@ -26,7 +26,6 @@ import logging
 from typing import Any, TYPE_CHECKING
 
 import numpy as np
-import six
 
 from art.estimators.classification.pytorch import PyTorchClassifier
 
@@ -309,7 +308,7 @@ class HuggingFaceClassifierPyTorch(PyTorchClassifier):
         x_preprocessed, _ = self._apply_preprocessing(x=x, y=None, fit=False, no_grad=no_grad)
 
         # Get index of the extracted layer
-        if isinstance(layer, six.string_types):
+        if isinstance(layer, str):
             if layer not in self._layer_names:  # pragma: no cover
                 raise ValueError(f"Layer name {layer} not supported")
             layer_index = self._layer_names.index(layer)
